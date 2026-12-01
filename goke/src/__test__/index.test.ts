@@ -1,5 +1,5 @@
 import { describe, test, expect } from 'vitest'
-import goke, { createConsole } from '../index.js'
+import goke, { createConsole, UserError } from '../index.js'
 import type { GokeOutputStream, GokeOptions } from '../index.js'
 import { coerceBySchema } from '../coerce.js'
 import { z } from 'zod'
@@ -157,6 +157,28 @@ describe('error formatting', () => {
     expect(text).toContain('Unknown option `--unknown`')
     // GokeError is a user-facing error; stack trace should be suppressed
     expect(text).not.toMatch(/at /)
+  })
+
+  test('UserError prints only its message, without stack or help hint', async () => {
+    const stderr = createTestOutputStream()
+    let exitCode: number | undefined
+    const cli = goke('mycli', { stderr, exit: (code) => { exitCode = code } })
+    cli.help()
+
+    cli
+      .command('release', 'End the lease')
+      .action(async () => {
+        throw new UserError('lease 42 is not active')
+      })
+
+    await cli.parse('node bin release'.split(' '))
+    await new Promise(resolve => setTimeout(resolve, 10))
+
+    expect(exitCode).toBe(1)
+    expect(stderr.text).toMatchInlineSnapshot(`
+      "error: lease 42 is not active
+      "
+    `)
   })
 
   test('unexpected error still includes stack trace', async () => {

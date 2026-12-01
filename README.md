@@ -1389,6 +1389,19 @@ cli
 
 ### Error Handling
 
+Throw `UserError` for an expected failure of an action (a server answered 404, a file is missing). goke prints only `error: <message>` and exits 1, without a stack trace or the `--help` hint:
+
+```ts
+import { goke, UserError } from 'goke'
+
+cli.command('release', 'End the lease').action(async () => {
+  const response = await fetch(url, { method: 'DELETE' })
+  if (!response.ok) throw new UserError('lease 42 is not active')
+})
+```
+
+Other errors print their stack trace, so real bugs stay visible. Usage errors (unknown options, missing values) are `GokeError` and add the `--help` hint.
+
 To handle command errors globally:
 
 ```ts

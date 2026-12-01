@@ -33,6 +33,7 @@ npm install goke # or bun, pnpm, etc
 
 - Core APIs: `cli.option`, `cli.use`, `cli.section`, `cli.version`, `cli.help`, `cli.completions`, `cli.parse`
 - Prefer injected `{ fs, console, process }` over globals
+- Throw `new UserError(message)` for expected failures in actions: goke prints `error: <message>` with no stack trace and no `--help` hint
 - Use relative paths with injected `fs`; if a helper needs current-cwd semantics, pass injected `process.cwd` into that helper
 - For JustBash compatibility tests, import the existing CLI from app code instead of defining a new CLI inside the test
 - **Never install `picocolors`, `chalk`, `kleur`, or any color library.** Use `import { colors } from 'goke'` instead. It's a vendored picocolors with zero extra dependencies.

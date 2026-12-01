@@ -12,7 +12,7 @@
 
 import pc from './picocolors.js'
 import mri from "./mri.js"
-import { GokeError, coerceBySchema, extractJsonSchema, extractSchemaMetadata, isStandardSchema } from "./coerce.js"
+import { GokeError, UserError, coerceBySchema, extractJsonSchema, extractSchemaMetadata, isStandardSchema } from "./coerce.js"
 import type { StandardJSONSchemaV1 } from "./coerce.js"
 import { createJustBashCommand as createJustBashCommandBridge } from './just-bash.js'
 import { COMPLETION_FLAG, generateCompletionScript, installCompletions, uninstallCompletions, detectShell, detectCompletionShell, validateShell } from './completions.js'
@@ -1228,10 +1228,9 @@ function createConsole(stdout: GokeOutputStream, stderr: GokeOutputStream): Goke
 function formatCliError(err: Error): string {
   const lines: string[] = []
   lines.push(`${pc.red(pc.bold('error:'))} ${err.message}`)
-  // GokeError is a user-facing validation/usage error (unknown options, missing
-  // values, invalid types, schema coercion failures). The stack trace is
-  // internal noise for these — only show it for unexpected errors.
-  if (!(err instanceof GokeError) && err.stack) {
+  // GokeError (usage) and UserError (an expected failure of the action) are
+  // user-facing: the stack trace is internal noise. Only unexpected errors show it.
+  if (!(err instanceof GokeError) && !(err instanceof UserError) && err.stack) {
     // Extract just the stack frames (skip the first line which is the message)
     const stackLines = err.stack.split('\n').slice(1)
     if (stackLines.length > 0) {
@@ -1687,13 +1686,12 @@ class Goke<Opts = {}, Last extends string = never> extends EventEmitter {
 
   /**
    * Handle a CLI error by formatting it and writing to stderr.
-   * For GokeError / coercion errors, also includes a help hint.
+   * With help enabled, also prints a help hint, except for a UserError (the usage was right).
    */
   private handleCliError(err: Error): void {
     this.console.error(formatCliError(err))
 
-    // Add help hint when help is enabled
-    if (this.showHelpOnExit) {
+    if (this.showHelpOnExit && !(err instanceof UserError)) {
       const cmdName = this.matchedCommandName
         ? `${this.name} ${this.matchedCommandName} --help`
         : `${this.name} --help`

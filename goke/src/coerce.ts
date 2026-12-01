@@ -48,6 +48,18 @@ export class GokeError extends Error {
   }
 }
 
+/**
+ * An expected failure thrown by a command action (a server answered 404, a file is
+ * missing). goke prints only `error: <message>` and exits 1: no stack trace and no
+ * "Run --help" hint, because the usage was right.
+ */
+export class UserError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options)
+    this.name = 'UserError'
+  }
+}
+
 // ─── Standard Schema types (vendored from @standard-schema/spec v1.1.0) ───
 // https://github.com/standard-schema/standard-schema
 //
