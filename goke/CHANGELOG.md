@@ -1,5 +1,25 @@
 # goke
 
+## 6.20.0
+
+1. **New `UserError`** — throw it from an action for an expected failure (a server answered 404, a file is missing). goke prints only the message and exits 1, without the stack trace and the `Run "mycli <command> --help"` hint, because the usage was right:
+
+   ```ts
+   import { goke, UserError } from 'goke'
+
+   cli.command('release', 'End the lease').action(async () => {
+     const response = await fetch(url, { method: 'DELETE' })
+     if (!response.ok) throw new UserError('lease 42 is not active')
+   })
+   ```
+
+   ```
+   $ mycli release
+   error: lease 42 is not active
+   ```
+
+   Other thrown errors still print their stack, and usage errors still print the help hint.
+
 ## 6.19.0
 
 1. **New `ctx.isMcpToolCall`** — true when an action runs as an MCP tool call through `@goke/mcp`, false from the command line. Use it to refuse things that need a terminal, like reading `process.stdin`, which is the JSON-RPC channel of a stdio MCP server:
