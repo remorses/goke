@@ -159,7 +159,7 @@ Use daemons for any command that needs to **wait for something external** (brows
 Every command gets a `ctx.daemon` object that can fork the current command into a **detached background process**. The daemon is identified by CLI name + command name. A PID file at `~/.config/goke/daemons/` tracks the running process. No HTTP server, no ports. The daemon and client communicate via shared files (config, auth tokens, etc.) that the CLI already manages.
 
 ```ts
-import { goke, isAgent, openInBrowser } from 'goke'
+import { goke, isAgent } from 'goke'
 import { z } from 'zod'
 import { createAuthClient } from 'better-auth/client'
 import { deviceAuthorizationClient } from 'better-auth/client/plugins'
@@ -211,7 +211,6 @@ cli
       || new URL(`/device?user_code=${data.user_code}`, options.baseUrl).toString()
     ctx.console.log(`\nOpen: ${url}`)
     ctx.console.log(`Code: ${data.user_code}\n`)
-    await openInBrowser(url)
 
     // Start daemon, pass device_code and poll interval via env
     await ctx.daemon.start({
@@ -1515,16 +1514,12 @@ cli
   })
 ```
 
-### Open in Browser
+### Never open URLs automatically
 
-`openInBrowser` opens a URL in the default browser. In non-TTY environments (CI, piped output, agents), it prints the URL to stderr instead, keeping stdout clean for JSON and structured output.
-
-> **Important:** `openInBrowser` is async and must be awaited. Without `await`, the browser may not open before your process exits.
+Do not open the browser from a command, even though goke exports `openInBrowser`. Print the URL and let the person open it. AI agents run CLIs on the user's own machine, often many times: every automatic browser tab steals focus, and a headless server has no browser at all.
 
 ```ts
-import { openInBrowser } from 'goke'
-
-await openInBrowser('https://example.com/dashboard')
+ctx.console.log(`Open ${url} and check that it shows the code ${userCode}.`)
 ```
 
 ### Expose a goke CLI to JustBash

@@ -122,7 +122,7 @@ if (!env) {
 }
 ```
 
-**Never use `isAgent` to block commands that have no flag alternative**, like device-flow login. Those commands don't read stdin at all; they open a browser, print a code, and poll. The only real requirement is a TTY for spinner output. Use `!process.stdin.isTTY` or `!process.stdout.isTTY` alone for those:
+**Never use `isAgent` to block commands that have no flag alternative**, like device-flow login. Those commands don't read stdin at all; they print a URL and a code, then poll. The only real requirement is a TTY for spinner output. Use `!process.stdin.isTTY` or `!process.stdout.isTTY` alone for those:
 
 ```ts
 // login command — no flag alternative, agent can run it in tuistory
@@ -143,7 +143,7 @@ Commands that start a browser/device login flow need to work for both interactiv
 Use `isAgent` to branch between agent mode (start daemon, return immediately) and interactive mode (block until login completes). Do not fail in non-TTY shells; use the daemon instead.
 
 ```ts
-import { goke, isAgent, openInBrowser } from 'goke'
+import { goke, isAgent } from 'goke'
 
 cli
   .command('login', 'Authenticate with browser login')
@@ -234,14 +234,12 @@ Replace `mycli` with the actual CLI name.
 
 All three accept `--shell zsh` or `--shell bash` to override auto-detection.
 
-## openInBrowser is async
+## Never open URLs in the browser automatically
 
-`openInBrowser` returns a `Promise<void>` and **must be awaited**. Without `await`, the process may exit before the browser opens. In non-TTY environments it writes the URL to stderr, keeping stdout clean for JSON parsing.
+**Never call `openInBrowser`** (or `open`, `xdg-open`, `start`) from a command. Print the URL and let the person open it. Agents run CLIs on the user's own machine, often many times: every automatic browser tab steals focus from the user, and a headless server has no browser at all.
 
 ```ts
-import { openInBrowser } from 'goke'
-
-await openInBrowser('https://example.com/dashboard')
+ctx.console.log(`Open ${url} and check that it shows the code ${userCode}.`)
 ```
 
 ## Command Descriptions and Examples
