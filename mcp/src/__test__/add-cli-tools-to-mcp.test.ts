@@ -10,7 +10,7 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } fr
 import { goke, wrapJsonSchema, type Goke } from "goke";
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
-import { addCliToolsToMcp } from "../cli-to-mcp.js";
+import { addCliToolsToMcp, createCliTools } from "../cli-to-mcp.js";
 
 function createCli() {
   const cli = goke("test-cli");
@@ -175,6 +175,19 @@ async function runScenario(
     await server.close();
   }
 }
+
+describe("createCliTools", () => {
+  it("lists and calls tools without a server", async () => {
+    const { tools, callTool } = createCliTools({ cli: createCli(), commandFilter: (name) => name !== "echo" });
+
+    expect(tools.map((tool) => tool.name)).toContain("say_hi");
+    expect(tools.map((tool) => tool.name)).not.toContain("echo");
+    expect(await callTool("say_hi", { name: "Tommy", caps: "true" })).toEqual({
+      content: [{ type: "text", text: "HELLO TOMMY!" }],
+    });
+    await expect(callTool("echo", { message: "hi" })).rejects.toMatchObject({ code: ErrorCode.InvalidParams });
+  });
+});
 
 describe("addCliToolsToMcp", () => {
   it("mounts CLI tools and executes calls with low-level Server", async () => {

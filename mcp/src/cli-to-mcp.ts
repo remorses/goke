@@ -59,7 +59,7 @@ interface OptionBinding {
 }
 
 interface CliToolBinding {
-  tool: Tool;
+  tool: CliTool;
   command: Command;
   /**
    * The goke cli that owns this command. Used at tool-call time to
@@ -121,11 +121,28 @@ function isMountableCommand(command: Command, commandFilter?: (commandName: stri
   return true;
 }
 
-export interface AddCliToolsToMcpOptions {
+export interface CreateCliToolsOptions {
   cli: Goke;
-  server: Server | McpServer;
   commandFilter?: (commandName: string) => boolean;
   sanitizeToolName?: (commandName: string) => string;
+}
+
+/** An MCP tool without SDK types, so it fits every SDK version. */
+export interface CliTool {
+  name: string;
+  description: string;
+  inputSchema: { type: "object"; properties: Record<string, any>; required?: string[] };
+}
+
+export interface CliTools {
+  /** Result of `tools/list`. */
+  tools: CliTool[];
+  /** Runs the command behind a tool. Throws an `InvalidParams` error for unknown tools and bad arguments. */
+  callTool: (name: string, args?: Record<string, unknown>) => Promise<CallToolResult>;
+}
+
+export interface AddCliToolsToMcpOptions extends CreateCliToolsOptions {
+  server: Server | McpServer;
 }
 
 function isMcpServer(value: Server | McpServer): value is McpServer {
@@ -555,7 +572,7 @@ function createBinding(cli: Goke, command: Command, toolName: string): CliToolBi
     });
   }
 
-  const inputSchema: Tool["inputSchema"] = {
+  const inputSchema: CliTool["inputSchema"] = {
     type: "object",
     properties,
     ...(requiredNames.length > 0 ? { required: Array.from(new Set(requiredNames)) } : {}),
@@ -575,6 +592,18 @@ function createBinding(cli: Goke, command: Command, toolName: string): CliToolBi
   };
 }
 
+function createState(): CliToMcpState {
+  return { toolsByName: new Map(), commandToToolName: new Map() };
+}
+
+function callStateTool(state: CliToMcpState, name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  const binding = state.toolsByName.get(name);
+  if (!binding) {
+    throw new McpError(ErrorCode.InvalidParams, `Tool ${name} not found`);
+  }
+  return runCliTool(binding, args);
+}
+
 function getOrInstallState(server: Server): CliToMcpState {
   const serverWithState = server as Server & { [CLI_TO_MCP_STATE]?: CliToMcpState };
   const existing = serverWithState[CLI_TO_MCP_STATE];
@@ -589,10 +618,7 @@ function getOrInstallState(server: Server): CliToMcpState {
     server.registerCapabilities({ tools: { listChanged: true } });
   }
 
-  const state: CliToMcpState = {
-    toolsByName: new Map(),
-    commandToToolName: new Map(),
-  };
+  const state = createState();
 
   server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
     const localTools = Array.from(state.toolsByName.values()).map((binding) => binding.tool);
@@ -622,28 +648,24 @@ function getOrInstallState(server: Server): CliToMcpState {
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const binding = state.toolsByName.get(request.params.name);
-    const argumentsObject = request.params.arguments ?? {};
+    const { name, arguments: args = {} } = request.params;
+    const binding = state.toolsByName.get(name);
 
     if (existingCallHandler) {
       try {
         const existingResult = await Promise.resolve(existingCallHandler(request, extra)) as CallToolResult;
-        if (binding && isToolNotFoundResult(existingResult, request.params.name)) {
-          return runCliTool(binding, argumentsObject);
+        if (binding && isToolNotFoundResult(existingResult, name)) {
+          return runCliTool(binding, args);
         }
         return existingResult;
       } catch (error) {
-        if (!binding || !isToolNotFoundError(error, request.params.name)) {
+        if (!binding || !isToolNotFoundError(error, name)) {
           throw error;
         }
       }
     }
 
-    if (!binding) {
-      throw new McpError(ErrorCode.InvalidParams, `Tool ${request.params.name} not found`);
-    }
-
-    return runCliTool(binding, argumentsObject);
+    return callStateTool(state, name, args);
   });
 
   Object.defineProperty(serverWithState, CLI_TO_MCP_STATE, {
@@ -723,10 +745,31 @@ export function createMcpAction(options: CreateMcpActionOptions): (...args: any[
   };
 }
 
-export function addCliToolsToMcp(options: AddCliToolsToMcpOptions): void {
+/**
+ * CLI commands as plain MCP tools, without a server. Mount them on any MCP SDK version:
+ *
+ * @example
+ * ```ts
+ * const { tools, callTool } = createCliTools({ cli })
+ * server.setRequestHandler('tools/list', () => ({ tools }))
+ * server.setRequestHandler('tools/call', ({ params }) => callTool(params.name, params.arguments))
+ * ```
+ */
+export function createCliTools(options: CreateCliToolsOptions): CliTools {
+  const state = createState();
+  mountCli(state, options);
+  return {
+    tools: Array.from(state.toolsByName.values(), (binding) => binding.tool),
+    callTool: async (name, args = {}) => callStateTool(state, name, args),
+  };
+}
+
+export function addCliToolsToMcp({ server, ...options }: AddCliToolsToMcpOptions): void {
+  mountCli(getOrInstallState(resolveServer(server)), options);
+}
+
+function mountCli(state: CliToMcpState, options: CreateCliToolsOptions): void {
   const { cli, commandFilter, sanitizeToolName = defaultSanitizeToolName } = options;
-  const server = resolveServer(options.server);
-  const state = getOrInstallState(server);
   const usedNames = new Set(state.toolsByName.keys());
 
   const activeCommandNames = new Set<string>();

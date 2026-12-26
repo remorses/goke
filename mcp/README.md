@@ -214,6 +214,21 @@ mcp.tool("custom-tool", "A tool defined directly", async () => ({ ... }))
 addCliToolsToMcp({ cli, server: mcp })
 ```
 
+### Any MCP SDK version: `createCliTools`
+
+`addCliToolsToMcp` needs a server from `@modelcontextprotocol/sdk` 1.x. `createCliTools` returns plain **tools** and a **call function**, so you can mount them on `@modelcontextprotocol/server` 2.x too:
+
+```ts
+import { createCliTools } from "@goke/mcp"
+import { Server } from "@modelcontextprotocol/server"
+
+const { tools, callTool } = createCliTools({ cli })
+const server = new Server({ name: "my-server", version: "1.0.0" }, { capabilities: { tools: {} } })
+
+server.setRequestHandler("tools/list", () => ({ tools }))
+server.setRequestHandler("tools/call", ({ params }) => callTool(params.name, params.arguments))
+```
+
 ## Multi-tenant remote MCP over HTTP
 
 When you expose a cli as a **remote** MCP over HTTP, one process handles many concurrent users. Each request must run against that user's own filesystem, working directory, environment, and stdin — otherwise tenants see each other's state and stdio writes trample the JSON-RPC channel.
