@@ -1,5 +1,15 @@
 # @goke/mcp
 
+## 0.3.0
+
+1. **New `createCliTools()`** — returns CLI commands as plain MCP tools plus a `callTool` function, without a server. Use it to mount a goke CLI on `@modelcontextprotocol/server` 2.x, or on any other MCP implementation:
+
+   ```ts
+   const { tools, callTool } = createCliTools({ cli })
+   server.setRequestHandler('tools/list', () => ({ tools }))
+   server.setRequestHandler('tools/call', ({ params }) => callTool(params.name, params.arguments))
+   ```
+
 ## 0.2.0
 
 1. **Global options are tool arguments** — a `cli.option('--account [account]', ...)` now appears in every tool's `inputSchema` and reaches `options.account`, like on the command line. `--help` and `--version` are skipped. Middleware from `cli.use()` still does not run for tool calls.
